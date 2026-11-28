@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import MindMap, { DROP_ZONE_ATTR, type DragState } from "@/components/MindMap";
+import RecordCard from "@/components/RecordCard";
 import {
   expandWords,
   googleSearchUrl,
@@ -11,6 +13,7 @@ import {
   type Candidate,
   type MapNode,
 } from "@/lib/mindmap";
+import { createRecord, type RecordDetail } from "@/lib/records";
 
 const ROOT_ID = "n0";
 
@@ -28,6 +31,10 @@ export default function MindMapPage() {
   // 自分で「次に勉強すること」に入れた見出し（ドラッグ・追加ボタン）。入れた順
   const [pinned, setPinned] = useState<string[]>([]);
   const [drag, setDrag] = useState<DragState>("none");
+  // 記録：保存中か、保存した記録（○×を付け直したら、もう一度記録できるように消す）
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<RecordDetail | null>(null);
+  const [showSaved, setShowSaved] = useState(false);
 
   const nodesRef = useRef<Record<string, MapNode>>({});
   const nextId = useRef(1);
@@ -160,6 +167,7 @@ export default function MindMapPage() {
     const node = nodesRef.current[id];
     if (!node) return;
     updateNodes((prev) => ({ ...prev, [id]: { ...prev[id], status } }));
+    setSaved(null);
     if (status === "unknown" && !node.expanded) void expand(id);
     setSelectedId(null);
   }
@@ -188,6 +196,25 @@ export default function MindMapPage() {
     setPinned((prev) => prev.filter((p) => p !== id));
   }
 
+  // AI解説の要約・次の一歩をまとめて、マップの図と一緒に保存する
+  async function saveRecord() {
+    if (saving || !nodesRef.current[ROOT_ID]) return;
+    if (saved) {
+      setShowSaved(true);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      setSaved(await createRecord(ROOT_ID, nodesRef.current));
+      setShowSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "記録できませんでした");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function reset() {
     generation.current++;
     prefetched.current.clear();
@@ -199,6 +226,8 @@ export default function MindMapPage() {
     setNotice(null);
     setPanelOpen(false);
     setPinned([]);
+    setSaved(null);
+    setShowSaved(false);
   }
 
   const list = nodes ? Object.values(nodes) : [];
@@ -224,7 +253,7 @@ export default function MindMapPage() {
     return (
       <main className="fixed inset-0 flex flex-col bg-zinc-50">
         <header className="flex items-center gap-2 border-b border-zinc-200 bg-white px-3 py-2 text-xs">
-          <h1 className="font-black text-navy">ことばマップ</h1>
+          <h1 className="shrink-0 font-black whitespace-nowrap text-navy">ことばマップ</h1>
           <span className="flex flex-wrap items-center gap-1.5">
             <Legend className="bg-leaf text-white">○ {counts.known}</Legend>
             <Legend className="border border-sun bg-[#fde7c4] text-navy">× {counts.unknown}</Legend>
@@ -241,7 +270,15 @@ export default function MindMapPage() {
             </span>
           </span>
           <button
-            className="ml-auto rounded-lg border border-zinc-300 px-2 py-1 font-bold text-navy hover:bg-zinc-50"
+            className="ml-auto shrink-0 rounded-lg bg-navy px-2 py-1 font-bold whitespace-nowrap text-white disabled:opacity-50"
+            disabled={saving || loadingIds.size > 0}
+            onClick={saveRecord}
+            title="AI解説の要約・次の一歩・このマップの図を保存します"
+          >
+            {saving ? "まとめ中…" : saved ? "記録済み" : "記録する"}
+          </button>
+          <button
+            className="shrink-0 rounded-lg border border-zinc-300 px-2 py-1 font-bold whitespace-nowrap text-navy hover:bg-zinc-50"
             onClick={reset}
           >
             新しく始める
@@ -263,6 +300,29 @@ export default function MindMapPage() {
             onDrag={setDrag}
             onSettle={savePositions}
           />
+
+          {showSaved && saved && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-navy/30 p-4" role="dialog" aria-modal="true">
+              <div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-4 shadow-xl">
+                <p className="text-center text-sm font-bold text-leaf">この学びを記録しました</p>
+                <RecordCard record={saved} />
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    href={`/records/${saved.id}`}
+                    className="rounded-lg border border-leaf py-2 text-center text-sm font-bold text-leaf"
+                  >
+                    記録を開く
+                  </Link>
+                  <button
+                    className="rounded-lg bg-navy py-2 text-sm font-bold text-white"
+                    onClick={() => setShowSaved(false)}
+                  >
+                    マップにもどる
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {message && (
             <div
@@ -365,6 +425,11 @@ export default function MindMapPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 pt-10 pb-12">
+      <nav className="mb-2 flex justify-end">
+        <Link href="/records" className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-bold text-navy">
+          記録を見る
+        </Link>
+      </nav>
       <header className="mb-6 text-center">
         <h1 className="text-3xl font-black tracking-wide text-navy">ことばマップ</h1>
         <p className="mt-2 text-sm text-navy/70">知りたいことに、わかることからたどり着こう</p>

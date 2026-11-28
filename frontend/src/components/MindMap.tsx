@@ -33,12 +33,13 @@ type Props = {
   nextIds: Set<string>;
   focusId: string | null;
   onSelect: (id: string | null) => void;
-  onMark: (id: string, status: "known" | "unknown") => void;
-  onSearch: (id: string) => void;
-  onAddToList: (id: string) => void;
-  onDrag: (state: DragState) => void;
+  // 以下は記録ページで見返すときは渡さない（○×を変えられない、見るだけのマップになる）
+  onMark?: (id: string, status: "known" | "unknown") => void;
+  onSearch?: (id: string) => void;
+  onAddToList?: (id: string) => void;
+  onDrag?: (state: DragState) => void;
   // 斥力・ばねで動いた見出しが落ち着いたときの位置（次に広げる見出しの置き場所の計算に使う）
-  onSettle: (positions: Record<string, { x: number; y: number }>) => void;
+  onSettle?: (positions: Record<string, { x: number; y: number }>) => void;
 };
 
 type Pt = { x: number; y: number };
@@ -127,7 +128,7 @@ export default function MindMap({
       // 見出しをドラッグしている間は止めない（周りがリアルタイムに反応するように）
       if (alpha.current <= 0.03 && moved < 0.1 && !press.current?.dragging) {
         frame.current = null;
-        settleRef.current(pos);
+        settleRef.current?.(pos);
         return;
       }
       frame.current = requestAnimationFrame(loop);
@@ -174,7 +175,7 @@ export default function MindMap({
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       requestAnimationFrame(() => {
         settle(bs, links.current);
-        settleRef.current(publish());
+        settleRef.current?.(publish());
       });
       return;
     }
@@ -347,7 +348,7 @@ export default function MindMap({
     moveTo(p.id, e.clientX, e.clientY);
     // 「次に勉強すること」の上では見出しがパネルに隠れるので、名前を指の横に出す
     setGhost(over ? { word: nodes[p.id].word, x: e.clientX, y: e.clientY } : null);
-    onDrag(over ? "over" : "dragging");
+    onDrag?.(over ? "over" : "dragging");
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGGElement>) {
@@ -361,19 +362,19 @@ export default function MindMap({
     justDragged.current = true;
     setTimeout(() => (justDragged.current = false), 50);
     setGhost(null);
-    onDrag("none");
+    onDrag?.("none");
     const dropped = overDropZone(e.clientX, e.clientY);
     // 「次に勉強すること」に入れたときは、見出しを元の場所に戻す。それ以外は離した場所に置く
     release(p.id, dropped);
     press.current = null;
-    if (dropped) onAddToList(p.id);
+    if (dropped) onAddToList?.(p.id);
   }
 
   function onPointerCancel() {
     const p = press.current;
     if (p?.dragging) {
       setGhost(null);
-      onDrag("none");
+      onDrag?.("none");
       release(p.id, true);
     }
     press.current = null;
@@ -632,6 +633,7 @@ export default function MindMap({
             ) : (
               <p className="mt-1 text-sm text-navy/80">{selected.meaning || "説明を準備しています…"}</p>
             )}
+            {onMark ? (
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button
                 className={`rounded-lg py-2 text-sm font-bold ${
@@ -653,15 +655,24 @@ export default function MindMap({
                 {busy ? "作っています…" : "× わからない"}
               </button>
             </div>
-            <div className="mt-2 flex justify-center gap-4 text-xs text-navy/60">
-              <button className="underline" onClick={() => onSearch(selected.id)}>
-                Webで調べる
-              </button>
-              {/* ドラッグできない人のための代わり */}
-              <button className="underline" onClick={() => onAddToList(selected.id)}>
-                次に勉強することに追加
-              </button>
-            </div>
+            ) : (
+              <p className="mt-3 text-xs font-bold text-navy/60">このときの答え：{STATUS_LABEL[selected.status]}</p>
+            )}
+            {(onSearch || onAddToList) && (
+              <div className="mt-2 flex justify-center gap-4 text-xs text-navy/60">
+                {onSearch && (
+                  <button className="underline" onClick={() => onSearch(selected.id)}>
+                    Webで調べる
+                  </button>
+                )}
+                {/* ドラッグできない人のための代わり */}
+                {onAddToList && (
+                  <button className="underline" onClick={() => onAddToList(selected.id)}>
+                    次に勉強することに追加
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
