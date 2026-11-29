@@ -31,6 +31,9 @@ export default function MindMapPage() {
   // 自分で「次に勉強すること」に入れた見出し（ドラッグ・追加ボタン）。入れた順
   const [pinned, setPinned] = useState<string[]>([]);
   const [drag, setDrag] = useState<DragState>("none");
+  // 別の枝から糸をつないだ、すでにある見出し（しばらく光らせる）
+  const [highlightIds, setHighlightIds] = useState<Set<string>>(new Set());
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 記録：保存中か、保存した記録（○×を付け直したら、もう一度記録できるように消す）
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<RecordDetail | null>(null);
@@ -99,15 +102,21 @@ export default function MindMapPage() {
       return r.nodes;
     });
     const linked = linkedIds.map((l) => `「${nodesRef.current[l].word}」`).join("");
+    if (linkedIds.length) {
+      // 同じ言葉を新しく作らず、すでにある見出しへ糸をつないだので、どこにつながったか光らせて知らせる
+      setHighlightIds(new Set(linkedIds));
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+      highlightTimer.current = setTimeout(() => setHighlightIds(new Set()), 4000);
+    }
     if (!freshIds.length && !linkedIds.length) {
       // これより前に学ぶことが出てこない＝ここが土台。次に勉強することとして扱う
       setNotice(`「${word}」の前に学ぶ見出しは見つかりませんでした。ここから勉強を始めましょう。`);
       return;
     }
     if (!freshIds.length) {
-      setNotice(`「${word}」で確かめる見出しは、すでにマップにある${linked}でした。点線でつないでいます。`);
+      setNotice(`「${word}」で確かめる見出しは、すでにマップにある${linked}でした。そこへ糸をつないでいます（光っている見出し）。`);
     } else if (linkedIds.length) {
-      setNotice(`マップにある${linked}も「${word}」に関わる見出しなので、点線でつないでいます。`);
+      setNotice(`マップにある${linked}も「${word}」に関わる見出しなので、そこへ糸をつないでいます（光っている見出し）。`);
     } else {
       setNotice(null);
     }
@@ -299,6 +308,7 @@ export default function MindMapPage() {
             onAddToList={addToList}
             onDrag={setDrag}
             onSettle={savePositions}
+            highlightIds={highlightIds}
           />
 
           {showSaved && saved && (

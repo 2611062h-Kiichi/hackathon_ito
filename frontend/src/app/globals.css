@@ -51,9 +51,24 @@ body {
   }
 }
 
+/* 別の枝から糸をつないだ見出しを、しばらく光らせる */
+.map-glow {
+  animation: map-glow 1.2s ease-in-out infinite;
+}
+@keyframes map-glow {
+  0%,
+  100% {
+    stroke-opacity: 0.15;
+  }
+  50% {
+    stroke-opacity: 0.9;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-float,
-  .yarn-twist {
+  .yarn-twist,
+  .map-glow {
     animation: none;
   }
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { settle, step, type Body, type Link } from "@/lib/forceLayout";
-import { boxOf, edgesOf, KIND_LABEL, labelWidth, NODE_H, type MapNode, type Status } from "@/lib/mindmap";
+import { boxOf, edgesOf, KIND_LABEL, type MapNode, type Status } from "@/lib/mindmap";
 
 const PAD = 40;
 const MIN_W = 340;
@@ -47,8 +47,28 @@ function threadPath(x1: number, y1: number, x2: number, y2: number): string {
 }
 
 // 毛糸の線：けば立ち（うすく太い線）→ 糸の本体 → 白い「より」の模様、の3枚を重ねる
-function Yarn({ d, color, opacity = 1, thin = false }: { d: string; color: string; opacity?: number; thin?: boolean }) {
-  const w = thin ? 2.5 : 5;
+function Yarn({
+  d,
+  color,
+  opacity = 1,
+  thin = false,
+  dashed = false,
+}: {
+  d: string;
+  color: string;
+  opacity?: number;
+  thin?: boolean;
+  // ほかの枝の見出しへつないだ糸（点線にして、木の線と見分ける）
+  dashed?: boolean;
+}) {
+  const w = thin ? 2.5 : dashed ? 3.5 : 5;
+  if (dashed) {
+    return (
+      <g opacity={opacity} fill="none" strokeLinecap="round">
+        <path className="yarn-twist" d={d} stroke={color} strokeWidth={w} strokeDasharray="7 7" />
+      </g>
+    );
+  }
   return (
     <g opacity={opacity} fill="none" strokeLinecap="round">
       <path d={d} stroke={color} strokeOpacity={0.18} strokeWidth={w + 4} />
@@ -83,6 +103,8 @@ type Props = {
   onDrag?: (state: DragState) => void;
   // 斥力・ばねで動いた見出しが落ち着いたときの位置（次に広げる見出しの置き場所の計算に使う）
   onSettle?: (positions: Record<string, { x: number; y: number }>) => void;
+  // 別の枝から糸をつないだばかりの見出し（しばらく光らせる）
+  highlightIds?: Set<string>;
 };
 
 type Pt = { x: number; y: number };
@@ -94,9 +116,6 @@ const union = (a: Bounds, b: Bounds): Bounds => ({
   minY: Math.min(a.minY, b.minY),
   maxY: Math.max(a.maxY, b.maxY),
 });
-
-// 写しの大きさ（本物より少し小さく、「↗」の分だけ幅を足す）
-const refSize = (word: string) => ({ w: Math.round(labelWidth(word) * 0.85) + 14, h: NODE_H - 8 });
 
 const overDropZone = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(`[${DROP_ZONE_ATTR}]`);
 
@@ -113,21 +132,16 @@ export default function MindMap({
   onAddToList,
   onDrag,
   onSettle,
+  highlightIds,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const allEdges = useMemo(() => edgesOf(nodes), [nodes]);
   // 線は、見出しを最初に出した親とのつながり（木）だけ引く
   const edges = useMemo(() => allEdges.filter(([a, b]) => b.parentId === a.id), [allEdges]);
-  // ほかの枝で先に出ていた見出しへのつながりは、長い線を引かずに、親のそばに小さな「写し」を置く。
-  // 写しを押すと本物の見出しへ移る（線が地図を横切らないので、交差しない）
-  const refs = useMemo(
-    () =>
-      allEdges
-        .filter(([a, b]) => b.parentId !== a.id)
-        .map(([a, b]) => ({ id: `ref:${a.id}:${b.id}`, parent: a.id, target: b.id, word: b.word })),
-    [allEdges],
-  );
-  const count = Object.keys(nodes).length + refs.length;
+  // ほかの枝で先に出ていた見出しへのつながり：同じ言葉の写しは作らず、すでにある見出しへ点線の糸をつなぐ。
+  // 糸はばねとしても働くので、すでにある見出しが新しい親のほうへ寄ってきて、そこから生えたように見える
+  const crossLinks = useMemo(() => allEdges.filter(([a, b]) => b.parentId !== a.id), [allEdges]);
+  const count = Object.keys(nodes).length + crossLinks.length;
 
   // ---- 斥力・ばねで、見出しをリアルタイムに動かして落ち着かせる ----
   // 計算用の位置と速さ（毎フレーム書き換える）。画面に出すのは、そのたびに作る layout（state）
@@ -193,26 +207,19 @@ export default function MindMap({
       bs.set(n.id, { x, y, vx: 0, vy: 0, w: b.w, h: b.h, fixed: n.parentId === null });
       added = true;
     }
-    // 写しは、親のすぐそば（本物のある向きに少しだけ寄せた場所）から出す
-    for (const r of refs) {
-      if (bs.has(r.id)) continue;
-      const parent = bs.get(r.parent);
-      const target = bs.get(r.target);
-      if (!parent) continue;
-      const dx = target ? target.x - parent.x : 0;
-      const dy = target ? target.y - parent.y : 1;
-      const d = Math.hypot(dx, dy) || 1;
-      const size = refSize(r.word);
-      bs.set(r.id, { x: parent.x + (dx / d) * 40, y: parent.y + (dy / d) * 40, vx: 0, vy: 0, ...size, fixed: false });
-      added = true;
-    }
-    const refIds = new Set(refs.map((r) => r.id));
-    for (const id of [...bs.keys()]) if (!nodes[id] && !refIds.has(id)) bs.delete(id);
+    for (const id of [...bs.keys()]) if (!nodes[id]) bs.delete(id);
+    const prevLinks = links.current.length;
     links.current = [
       ...edges.map(([a, b]) => [a.id, b.id] as Link),
-      ...refs.map((r) => [r.parent, r.id] as Link),
+      ...crossLinks.map(([a, b]) => [a.id, b.id] as Link),
     ];
-    if (!added) return;
+    // 新しい見出しはなくても、糸が増えたら（すでにある見出しへつないだら）引き寄せるために動かす
+    if (links.current.length > prevLinks) added = true;
+    if (!added) {
+      // 途中で止められた動き（開発中に画面が付け直されたときなど）が残っていれば、続きから動かす
+      if (alpha.current > 0.03) kick(alpha.current);
+      return;
+    }
 
     // 動きを減らす設定のときは、アニメーションせずに一気に落ち着かせる
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -224,11 +231,13 @@ export default function MindMap({
     }
     kick(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, edges, refs]);
+  }, [nodes, edges, crossLinks]);
 
   useEffect(
     () => () => {
       if (frame.current !== null) cancelAnimationFrame(frame.current);
+      // 止めたことを記録する（残したままだと、次の kick が「動いている」と思って何もしなくなる）
+      frame.current = null;
     },
     [],
   );
@@ -236,10 +245,6 @@ export default function MindMap({
   // 今の位置（動いている途中の位置）で、見出しの箱を作る。まだ動き始めていない見出しは置いた位置のまま
   const placed = Object.fromEntries(
     Object.values(nodes).map((n) => [n.id, boxOf({ ...n, ...(layout.pos[n.id] ?? {}) })]),
-  );
-  // 写しの箱（まだ動き始めていなければ親の位置）
-  const refPlaced = Object.fromEntries(
-    refs.map((r) => [r.id, { ...(layout.pos[r.id] ?? placed[r.parent]), ...refSize(r.word) }]),
   );
 
   // ドラッグし終えた直後の click を、選択として扱わないための印
@@ -290,7 +295,7 @@ export default function MindMap({
 
   // 全体の大きさ（中心を原点に置いた座標を、左上が0になるようにずらす）
   const ids = Object.keys(placed);
-  const boxesForBounds = [...Object.values(placed), ...Object.values(refPlaced)];
+  const boxesForBounds = Object.values(placed);
   const bd = union(layout.bounds, {
     minX: Math.min(...boxesForBounds.map((b) => b.x - b.w / 2 - PAD)),
     maxX: Math.max(...boxesForBounds.map((b) => b.x + b.w / 2 + PAD)),
@@ -490,13 +495,13 @@ export default function MindMap({
                 opacity={b.kind === "inside" ? 0.75 : 0.5}
               />
             ))}
-            {refs.map((r) => (
+            {crossLinks.map(([a, b]) => (
               <Yarn
-                key={`e-${r.id}`}
-                d={threadPath(placed[r.parent].x, placed[r.parent].y, refPlaced[r.id].x, refPlaced[r.id].y)}
-                color="#13254a"
-                opacity={0.35}
-                thin
+                key={`x-${a.id}-${b.id}`}
+                d={threadPath(placed[a.id].x, placed[a.id].y, placed[b.id].x, placed[b.id].y)}
+                color={b.kind === "inside" ? "#3fa77a" : "#13254a"}
+                opacity={highlightIds?.has(b.id) ? 0.9 : 0.5}
+                dashed
               />
             ))}
             {ids.map((id) => {
@@ -552,6 +557,19 @@ export default function MindMap({
                   aria-label={`${n.word}（${STATUS_LABEL[n.status]}）`}
                 >
                   <g className="map-float" style={floatStyle(id)}>
+                    {highlightIds?.has(id) && (
+                      <rect
+                        className="map-glow"
+                        x={p.x - p.w / 2 - 6}
+                        y={p.y - p.h / 2 - 6}
+                        width={p.w + 12}
+                        height={p.h + 12}
+                        rx={(p.h + 12) / 2}
+                        fill="none"
+                        stroke="#f0a73a"
+                        strokeWidth={4}
+                      />
+                    )}
                     <rect
                       x={p.x - p.w / 2}
                       y={p.y - p.h / 2}
@@ -573,59 +591,6 @@ export default function MindMap({
                       fontWeight={isRoot ? 900 : 700}
                     >
                       {loadingIds.has(id) ? "…" : n.word}
-                    </text>
-                  </g>
-                </g>
-              );
-            })}
-            {refs.map((r) => {
-              const target = nodes[r.target];
-              const p = refPlaced[r.id];
-              const look = LOOK[target.status];
-              return (
-                <g
-                  key={r.id}
-                  className="cursor-pointer outline-none animate-knit-in focus-visible:outline-2 focus-visible:outline-navy"
-                  style={{ transformBox: "fill-box", transformOrigin: "center" }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    cancelClose();
-                    hoverOpened.current = null;
-                    onSelect(r.target);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" && e.key !== " ") return;
-                    e.preventDefault();
-                    onSelect(r.target);
-                  }}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={`${target.word}へ移動（${STATUS_LABEL[target.status]}）`}
-                >
-                  <title>{`マップにある「${target.word}」へ移動`}</title>
-                  <g className="map-float" style={floatStyle(r.id)}>
-                    <rect
-                      x={p.x - p.w / 2}
-                      y={p.y - p.h / 2}
-                      width={p.w}
-                      height={p.h}
-                      rx={p.h / 2}
-                      fill={look.fill}
-                      fillOpacity={0.7}
-                      stroke={look.stroke === "#a1a1aa" ? "#a1a1aa" : look.stroke}
-                      strokeWidth={1.2}
-                      strokeDasharray="4 3"
-                    />
-                    <text
-                      x={p.x}
-                      y={p.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill={look.text}
-                      fontSize={11}
-                      fontWeight={700}
-                    >
-                      {`${target.word} ↗`}
                     </text>
                   </g>
                 </g>
