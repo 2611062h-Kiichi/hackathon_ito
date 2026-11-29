@@ -22,6 +22,49 @@ const LOOK: Record<Status, { fill: string; stroke: string; text: string; dash?: 
 
 const STATUS_LABEL: Record<Status, string> = { none: "まだ", known: "わかる", unknown: "わからない" };
 
+// ---- 糸の線とぷかぷか ----
+
+// 見出しごとに決まった数（ゆれの速さ・始まりをばらけさせる）
+function seed(id: string): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (h % 1000) / 1000;
+}
+
+// 見出しがゆれる速さと始まり（同じ見出しなら毎回同じ）
+const floatStyle = (id: string) => {
+  const r = seed(id);
+  return { animationDuration: `${3.4 + r * 1.8}s`, animationDelay: `${-r * 5}s` };
+};
+
+// 2点を、少したるんだ糸のような曲線でつなぐ（重さで下にたるむ。長い糸ほど大きく）
+function threadPath(x1: number, y1: number, x2: number, y2: number): string {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const sag = Math.min(36, len * 0.2);
+  const cx = (x1 + x2) / 2;
+  const cy = (y1 + y2) / 2 + sag;
+  return `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`;
+}
+
+// 毛糸の線：けば立ち（うすく太い線）→ 糸の本体 → 白い「より」の模様、の3枚を重ねる
+function Yarn({ d, color, opacity = 1, thin = false }: { d: string; color: string; opacity?: number; thin?: boolean }) {
+  const w = thin ? 2.5 : 5;
+  return (
+    <g opacity={opacity} fill="none" strokeLinecap="round">
+      <path d={d} stroke={color} strokeOpacity={0.18} strokeWidth={w + 4} />
+      <path d={d} stroke={color} strokeWidth={w} />
+      <path
+        className="yarn-twist"
+        d={d}
+        stroke="#ffffff"
+        strokeOpacity={0.6}
+        strokeWidth={w * 0.4}
+        strokeDasharray={thin ? "1.5 3.5" : "2.5 3.5"}
+      />
+    </g>
+  );
+}
+
 // ドラッグ中の状態：none＝していない / dragging＝ドラッグ中 / over＝置き場所の上にいる
 export type DragState = "none" | "dragging" | "over";
 
@@ -439,29 +482,21 @@ export default function MindMap({
         <svg ref={svgRef} width={width} height={height} role="img" aria-label="ことばマップ" className="select-none">
           <g transform={`translate(${ox} ${oy})`}>
             {edges.map(([a, b]) => (
-              <line
+              <Yarn
                 key={`e-${a.id}-${b.id}`}
-                x1={placed[a.id].x}
-                y1={placed[a.id].y}
-                x2={placed[b.id].x}
-                y2={placed[b.id].y}
-                // 前提の枝は紺、中身の枝は緑
-                stroke={b.kind === "inside" ? "#3fa77a" : "#13254a"}
-                strokeOpacity={b.kind === "inside" ? 0.6 : 0.35}
-                strokeWidth={1.5}
+                d={threadPath(placed[a.id].x, placed[a.id].y, placed[b.id].x, placed[b.id].y)}
+                // 前提の枝は紺、中身の枝は緑（上のバーの凡例と同じ色）
+                color={b.kind === "inside" ? "#3fa77a" : "#13254a"}
+                opacity={b.kind === "inside" ? 0.75 : 0.5}
               />
             ))}
             {refs.map((r) => (
-              <line
+              <Yarn
                 key={`e-${r.id}`}
-                x1={placed[r.parent].x}
-                y1={placed[r.parent].y}
-                x2={refPlaced[r.id].x}
-                y2={refPlaced[r.id].y}
-                stroke="#13254a"
-                strokeOpacity={0.3}
-                strokeWidth={1.5}
-                strokeDasharray="5 4"
+                d={threadPath(placed[r.parent].x, placed[r.parent].y, refPlaced[r.id].x, refPlaced[r.id].y)}
+                color="#13254a"
+                opacity={0.35}
+                thin
               />
             ))}
             {ids.map((id) => {
@@ -516,28 +551,30 @@ export default function MindMap({
                   role="button"
                   aria-label={`${n.word}（${STATUS_LABEL[n.status]}）`}
                 >
-                  <rect
-                    x={p.x - p.w / 2}
-                    y={p.y - p.h / 2}
-                    width={p.w}
-                    height={p.h}
-                    rx={p.h / 2}
-                    fill={look.fill}
-                    stroke={active ? "#13254a" : nextIds.has(id) ? "#13254a" : look.stroke}
-                    strokeWidth={active ? 3 : nextIds.has(id) ? 2.5 : isRoot ? 2.5 : 1.5}
-                    strokeDasharray={active || nextIds.has(id) ? undefined : look.dash}
-                  />
-                  <text
-                    x={p.x}
-                    y={p.y}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={look.text}
-                    fontSize={isRoot ? 16 : 13}
-                    fontWeight={isRoot ? 900 : 700}
-                  >
-                    {loadingIds.has(id) ? "…" : n.word}
-                  </text>
+                  <g className="map-float" style={floatStyle(id)}>
+                    <rect
+                      x={p.x - p.w / 2}
+                      y={p.y - p.h / 2}
+                      width={p.w}
+                      height={p.h}
+                      rx={p.h / 2}
+                      fill={look.fill}
+                      stroke={active ? "#13254a" : nextIds.has(id) ? "#13254a" : look.stroke}
+                      strokeWidth={active ? 3 : nextIds.has(id) ? 2.5 : isRoot ? 2.5 : 1.5}
+                      strokeDasharray={active || nextIds.has(id) ? undefined : look.dash}
+                    />
+                    <text
+                      x={p.x}
+                      y={p.y}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill={look.text}
+                      fontSize={isRoot ? 16 : 13}
+                      fontWeight={isRoot ? 900 : 700}
+                    >
+                      {loadingIds.has(id) ? "…" : n.word}
+                    </text>
+                  </g>
                 </g>
               );
             })}
@@ -566,29 +603,31 @@ export default function MindMap({
                   aria-label={`${target.word}へ移動（${STATUS_LABEL[target.status]}）`}
                 >
                   <title>{`マップにある「${target.word}」へ移動`}</title>
-                  <rect
-                    x={p.x - p.w / 2}
-                    y={p.y - p.h / 2}
-                    width={p.w}
-                    height={p.h}
-                    rx={p.h / 2}
-                    fill={look.fill}
-                    fillOpacity={0.7}
-                    stroke={look.stroke === "#a1a1aa" ? "#a1a1aa" : look.stroke}
-                    strokeWidth={1.2}
-                    strokeDasharray="4 3"
-                  />
-                  <text
-                    x={p.x}
-                    y={p.y}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill={look.text}
-                    fontSize={11}
-                    fontWeight={700}
-                  >
-                    {`${target.word} ↗`}
-                  </text>
+                  <g className="map-float" style={floatStyle(r.id)}>
+                    <rect
+                      x={p.x - p.w / 2}
+                      y={p.y - p.h / 2}
+                      width={p.w}
+                      height={p.h}
+                      rx={p.h / 2}
+                      fill={look.fill}
+                      fillOpacity={0.7}
+                      stroke={look.stroke === "#a1a1aa" ? "#a1a1aa" : look.stroke}
+                      strokeWidth={1.2}
+                      strokeDasharray="4 3"
+                    />
+                    <text
+                      x={p.x}
+                      y={p.y}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill={look.text}
+                      fontSize={11}
+                      fontWeight={700}
+                    >
+                      {`${target.word} ↗`}
+                    </text>
+                  </g>
                 </g>
               );
             })}

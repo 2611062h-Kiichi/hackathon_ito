@@ -24,3 +24,36 @@ body {
   background: #ffffff;
   color: #1f2937;
 }
+
+/* ---------- ことばマップ：ぷかぷか浮かぶ見出しと、糸の線 ---------- */
+
+/* 見出しがゆっくり上下にゆれる（速さと始まりは見出しごとに変えて、そろわないようにする） */
+.map-float {
+  animation: map-float 4s ease-in-out infinite;
+}
+@keyframes map-float {
+  0%,
+  100% {
+    transform: translateY(-2.5px);
+  }
+  50% {
+    transform: translateY(2.5px);
+  }
+}
+
+/* 糸のより（ねじれ）の模様が、少しずつ流れて見える */
+.yarn-twist {
+  animation: yarn-twist 6s linear infinite;
+}
+@keyframes yarn-twist {
+  to {
+    stroke-dashoffset: -30;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-float,
+  .yarn-twist {
+    animation: none;
+  }
+}
