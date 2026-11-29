@@ -38,11 +38,18 @@ ITOGUCHI では、知りたい言葉を1つ入れると、**教科書の目次�
 
 ## 技術スタック
 
+```
+ブラウザ（Next.js） ──▶ FastAPI ──▶ Gemini（見出しの生成・記録の要約）
+```
+
 | 領域 | 技術 |
 |---|---|
-| フロントエンド | Next.js / TypeScript / Tailwind CSS（`frontend/`） |
-| バックエンド | Python / FastAPI（`backend/`） |
-| AI | Gemini 3.5 Flash（混雑時は 3.5 Flash Lite） |
+| フロントエンド | Next.js 16（App Router）/ React 19 / TypeScript / Tailwind CSS 4（`frontend/`） |
+| マップの描画 | SVG ＋ 自作の配置計算（見出しどうしの押し合い・線のばね）。描画ライブラリは使っていません |
+| バックエンド | Python 3.12 / FastAPI / Uvicorn / Pydantic（`backend/`） |
+| AI | Gemini 3.5 Flash（混雑時は 3.5 Flash Lite）/ google-genai SDK |
+| ユーザーの見分け方 | ログインなし。ブラウザに保存した端末IDで、自分の記録を見分けます |
+| テスト・Lint | pytest / Ruff / ESLint |
 | 開発・運用 | GitHub / GitHub Actions / npm / uv / Vercel（画面）/ Render（API） |
 
 ## ディレクトリ構成
