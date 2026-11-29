@@ -22,7 +22,7 @@ function RecordView() {
   }, [id]);
 
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-6 px-4 pt-10 pb-12">
+    <main className="mx-auto w-full max-w-2xl space-y-6 px-4 pt-10 pb-28">
       <nav>
         <Link href="/records" className="text-sm text-navy/70 underline">
           ← 記録一覧へ
@@ -41,7 +41,7 @@ function RecordView() {
             <h2 className="font-bold text-navy">このときのマップ</h2>
             <p className="text-xs text-navy/60">言葉を押すと、そのときの説明と答えが見られます。</p>
             {/* マップは親の大きさいっぱいに広がるので、高さを決めた枠に入れる */}
-            <div className="h-[60vh] min-h-[420px] overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50">
+            <div className="h-[60vh] min-h-[420px] overflow-hidden rounded-2xl border border-zinc-200 bg-transparent">
               <MindMap
                 nodes={record.map.nodes}
                 rootId={record.map.root_id}

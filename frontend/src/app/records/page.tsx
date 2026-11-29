@@ -15,12 +15,7 @@ export default function RecordsPage() {
   }, []);
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 pt-10 pb-12">
-      <nav className="mb-2">
-        <Link href="/" className="text-sm text-navy/70 underline">
-          ← ことばマップへ
-        </Link>
-      </nav>
+    <main className="mx-auto w-full max-w-2xl px-4 pt-10 pb-28">
       <h1 className="text-3xl font-black text-navy">記録</h1>
       <p className="mt-1 mb-6 text-sm text-navy/70">これまでにたどった、ことばマップの記録です。</p>
 
@@ -28,7 +23,7 @@ export default function RecordsPage() {
       {!records && !error && <p className="text-center text-navy/60">読み込み中…</p>}
 
       {records && records.length === 0 && (
-        <div className="space-y-4 rounded-2xl border border-zinc-200 p-6 text-center">
+        <div className="space-y-4 rounded-2xl border border-zinc-200 bg-paper p-6 text-center">
           <p className="text-navy/70">まだ記録がありません。</p>
           <Link href="/" className="inline-block rounded-lg bg-leaf px-4 py-2 font-bold text-white">
             ことばマップをはじめる
@@ -42,7 +37,7 @@ export default function RecordsPage() {
             <li key={r.id}>
               <Link
                 href={`/records/${r.id}`}
-                className="block rounded-2xl border border-zinc-200 p-4 transition hover:border-leaf"
+                className="block rounded-2xl border border-zinc-200 bg-paper p-4 transition hover:border-leaf"
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="text-lg font-black text-navy">{r.root_word}</p>

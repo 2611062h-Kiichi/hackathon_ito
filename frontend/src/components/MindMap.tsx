@@ -37,30 +37,73 @@ const floatStyle = (id: string) => {
   return { animationDuration: `${3.4 + r * 1.8}s`, animationDelay: `${-r * 5}s` };
 };
 
-// 2点を、少したるんだ糸のような曲線でつなぐ（重さで下にたるむ。長い糸ほど大きく）
-function threadPath(x1: number, y1: number, x2: number, y2: number): string {
+// 糸の曲線（2点を結ぶ、重さで少し下にたるんだ2次ベジェ曲線。長い糸ほど大きくたるむ）
+type Curve = { x1: number; y1: number; cx: number; cy: number; x2: number; y2: number };
+
+function threadCurve(x1: number, y1: number, x2: number, y2: number): Curve {
   const len = Math.hypot(x2 - x1, y2 - y1);
   const sag = Math.min(36, len * 0.2);
-  const cx = (x1 + x2) / 2;
-  const cy = (y1 + y2) / 2 + sag;
-  return `M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`;
+  return { x1, y1, cx: (x1 + x2) / 2, cy: (y1 + y2) / 2 + sag, x2, y2 };
 }
 
-// 毛糸の線：けば立ち（うすく太い線）→ 糸の本体 → 白い「より」の模様、の3枚を重ねる
+const curvePath = (c: Curve) => `M${c.x1} ${c.y1} Q${c.cx} ${c.cy} ${c.x2} ${c.y2}`;
+
+const TWIST_ANGLE = (50 * Math.PI) / 180; // より目の傾き（糸の向きに対して）
+const TWIST_GAP = 4.5; // より目の間隔（px）
+
+/**
+ * 毛糸の「より（ねじれ）」の模様：糸の流れに対して斜めに入る短い線を、等間隔に並べた path。
+ * 曲線の各点で向きを求め、その向きから TWIST_ANGLE だけ傾けた線を、糸の太さいっぱいに引く。
+ */
+function twistPath(c: Curve, width: number): string {
+  const at = (t: number) => {
+    const u = 1 - t;
+    return {
+      x: u * u * c.x1 + 2 * u * t * c.cx + t * t * c.x2,
+      y: u * u * c.y1 + 2 * u * t * c.cy + t * t * c.y2,
+      // 接線（曲線の向き）
+      dx: 2 * u * (c.cx - c.x1) + 2 * t * (c.x2 - c.cx),
+      dy: 2 * u * (c.cy - c.y1) + 2 * t * (c.y2 - c.cy),
+    };
+  };
+  // 曲線のおおよその長さ（弦と、制御点を通る折れ線の平均）
+  const chord = Math.hypot(c.x2 - c.x1, c.y2 - c.y1);
+  const poly = Math.hypot(c.cx - c.x1, c.cy - c.y1) + Math.hypot(c.x2 - c.cx, c.y2 - c.cy);
+  const count = Math.max(2, Math.floor((chord + poly) / 2 / TWIST_GAP));
+  // 斜めの線の半分の長さ：糸の太さ方向の成分が、太さの半分になるようにする
+  const half = width / 2 / Math.sin(TWIST_ANGLE);
+  const cos = Math.cos(TWIST_ANGLE);
+  const sin = Math.sin(TWIST_ANGLE);
+  let d = "";
+  for (let i = 1; i < count; i++) {
+    const p = at(i / count);
+    const len = Math.hypot(p.dx, p.dy) || 1;
+    const tx = p.dx / len;
+    const ty = p.dy / len;
+    // 接線を TWIST_ANGLE だけ回した向き
+    const sx = tx * cos - ty * sin;
+    const sy = tx * sin + ty * cos;
+    d += `M${(p.x - sx * half).toFixed(1)} ${(p.y - sy * half).toFixed(1)}L${(p.x + sx * half).toFixed(1)} ${(p.y + sy * half).toFixed(1)}`;
+  }
+  return d;
+}
+
+// 毛糸の線：けば立ち（うすく太い線）→ 糸の本体 → 斜めの「より」の模様、の3枚を重ねる
 function Yarn({
-  d,
+  curve,
   color,
   opacity = 1,
   thin = false,
   dashed = false,
 }: {
-  d: string;
+  curve: Curve;
   color: string;
   opacity?: number;
   thin?: boolean;
   // ほかの枝の見出しへつないだ糸（点線にして、木の線と見分ける）
   dashed?: boolean;
 }) {
+  const d = curvePath(curve);
   const w = thin ? 2.5 : dashed ? 3.5 : 5;
   if (dashed) {
     return (
@@ -73,14 +116,8 @@ function Yarn({
     <g opacity={opacity} fill="none" strokeLinecap="round">
       <path d={d} stroke={color} strokeOpacity={0.18} strokeWidth={w + 4} />
       <path d={d} stroke={color} strokeWidth={w} />
-      <path
-        className="yarn-twist"
-        d={d}
-        stroke="#ffffff"
-        strokeOpacity={0.6}
-        strokeWidth={w * 0.4}
-        strokeDasharray={thin ? "1.5 3.5" : "2.5 3.5"}
-      />
+      {/* より目は糸の太さの中に収める（端が丸くはみ出さないように butt にする） */}
+      <path d={twistPath(curve, w * 0.9)} stroke="#ffffff" strokeOpacity={0.55} strokeWidth={1.1} strokeLinecap="butt" />
     </g>
   );
 }
@@ -489,7 +526,7 @@ export default function MindMap({
             {edges.map(([a, b]) => (
               <Yarn
                 key={`e-${a.id}-${b.id}`}
-                d={threadPath(placed[a.id].x, placed[a.id].y, placed[b.id].x, placed[b.id].y)}
+                curve={threadCurve(placed[a.id].x, placed[a.id].y, placed[b.id].x, placed[b.id].y)}
                 // 前提の枝は紺、中身の枝は緑（上のバーの凡例と同じ色）
                 color={b.kind === "inside" ? "#3fa77a" : "#13254a"}
                 opacity={b.kind === "inside" ? 0.75 : 0.5}
@@ -498,7 +535,7 @@ export default function MindMap({
             {crossLinks.map(([a, b]) => (
               <Yarn
                 key={`x-${a.id}-${b.id}`}
-                d={threadPath(placed[a.id].x, placed[a.id].y, placed[b.id].x, placed[b.id].y)}
+                curve={threadCurve(placed[a.id].x, placed[a.id].y, placed[b.id].x, placed[b.id].y)}
                 color={b.kind === "inside" ? "#3fa77a" : "#13254a"}
                 opacity={highlightIds?.has(b.id) ? 0.9 : 0.5}
                 dashed

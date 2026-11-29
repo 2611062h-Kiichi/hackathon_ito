@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
+import Brand from "@/components/Brand";
 import MindMap, { DROP_ZONE_ATTR, type DragState } from "@/components/MindMap";
 import RecordCard from "@/components/RecordCard";
 import {
@@ -260,8 +261,8 @@ export default function MindMapPage() {
   if (nodes && root) {
     const message = error ?? notice;
     return (
-      <main className="fixed inset-0 flex flex-col bg-zinc-50">
-        <header className="flex items-center gap-2 border-b border-zinc-200 bg-white px-3 py-2 text-xs">
+      <main className="fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] flex flex-col bg-transparent">
+        <header className="flex items-center gap-2 border-b border-zinc-200 bg-paper/95 px-3 py-2 text-xs backdrop-blur">
           <h1 className="shrink-0 font-black whitespace-nowrap text-navy">ことばマップ</h1>
           <span className="flex flex-wrap items-center gap-1.5">
             <Legend className="bg-leaf text-white">○ {counts.known}</Legend>
@@ -313,7 +314,7 @@ export default function MindMapPage() {
 
           {showSaved && saved && (
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-navy/30 p-4" role="dialog" aria-modal="true">
-              <div className="w-full max-w-md space-y-3 rounded-2xl bg-white p-4 shadow-xl">
+              <div className="w-full max-w-md space-y-3 rounded-2xl bg-paper p-4 shadow-xl">
                 <p className="text-center text-sm font-bold text-leaf">この学びを記録しました</p>
                 <RecordCard record={saved} />
                 <div className="grid grid-cols-2 gap-2">
@@ -357,7 +358,7 @@ export default function MindMapPage() {
 
           <div
             {...{ [DROP_ZONE_ATTR]: "" }}
-            className={`absolute right-3 bottom-3 left-3 z-20 rounded-xl border-2 bg-white shadow-lg transition-colors sm:right-auto sm:w-80 ${
+            className={`absolute right-3 bottom-3 left-3 z-20 rounded-xl border-2 bg-paper shadow-lg transition-colors sm:right-auto sm:w-80 ${
               drag === "over" ? "border-leaf bg-leaf/10" : drag === "dragging" ? "border-dashed border-leaf" : "border-zinc-200"
             }`}
           >
@@ -383,7 +384,7 @@ export default function MindMapPage() {
                     {studyList.map(({ node: n, pinned: isPinned }) => {
                       const known = n.children.filter((c) => nodes[c].status === "known").map((c) => nodes[c].word);
                       return (
-                        <li key={n.id} className="rounded-lg bg-zinc-50 p-2">
+                        <li key={n.id} className="rounded-lg bg-cream p-2">
                           <div className="flex items-start gap-2">
                             <button
                               className="flex-1 text-left"
@@ -434,15 +435,12 @@ export default function MindMapPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 pt-10 pb-12">
-      <nav className="mb-2 flex justify-end">
-        <Link href="/records" className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-bold text-navy">
-          記録を見る
-        </Link>
-      </nav>
+    <main className="mx-auto w-full max-w-2xl px-4 pt-10 pb-28">
       <header className="mb-6 text-center">
-        <h1 className="text-3xl font-black tracking-wide text-navy">ことばマップ</h1>
-        <p className="mt-2 text-sm text-navy/70">知りたいことに、わかることからたどり着こう</p>
+        <h1>
+          <Brand />
+        </h1>
+        <p className="mt-3 text-sm text-navy/70">知りたいことに、わかることからたどり着こう</p>
       </header>
 
       {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}

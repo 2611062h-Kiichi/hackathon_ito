@@ -3,7 +3,7 @@ import type { RecordSummary } from "@/lib/records";
 /** 記録の「AI解説の要約」と「次の一歩」 */
 export default function RecordCard({ record }: { record: RecordSummary }) {
   return (
-    <article className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-4">
+    <article className="space-y-4 rounded-2xl border border-zinc-200 bg-paper p-4">
       <div>
         <p className="text-xs font-bold text-navy/60">知りたかった言葉</p>
         <h2 className="text-xl font-black text-navy">{record.root_word}</h2>
